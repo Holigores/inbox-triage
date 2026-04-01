@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inbox Triage</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0f0f11;
+    --surface: #18181c;
+    --surface2: #222228;
+    --surface3: #2a2a32;
+    --border: #2e2e38;
+    --accent: #6c8cff;
+    --accent2: #a78bfa;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --text: #e8e8f0;
+    --text2: #9898b0;
+    --text3: #5a5a70;
+    --radius: 12px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ─── Top bar ─── */
+  #topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+    height: 56px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    z-index: 100;
+  }
+  #topbar .logo {
+    font-family: 'DM Serif Display', serif;
+    font-size: 20px;
+    letter-spacing: -0.5px;
+    color: var(--text);
+  }
+  #topbar .logo span { color: var(--accent); }
+  #topbar .meta {
+    font-size: 13px;
+    color: var(--text3);
+    font-family: 'DM Mono', monospace;
+  }
+  #auth-btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    padding: 8px 20px;
+    border-radius: 8px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity .15s;
+  }
+  #auth-btn:hover { opacity: .85; }
+  #user-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--text2);
+  }
+  #user-avatar {
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    background: var(--accent2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 600; color: #fff;
+  }
+
+  /* ─── Layout ─── */
+  #app {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ─── Inbox Panel (left) ─── */
+  #inbox-panel {
+    width: 300px;
+    min-width: 300px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    transition: width .3s ease, min-width .3s ease;
+    overflow: hidden;
+  }
+  #inbox-panel.collapsed {
+    width: 48px;
+    min-width: 48px;
+  }
+  #inbox-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  #inbox-header .title {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text3);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  #toggle-inbox {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--text3);
+    padding: 4px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    transition: color .15s;
+  }
+  #toggle-inbox:hover { color: var(--text); }
+  #inbox-list {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+  #inbox-list::-webkit-scrollbar { width: 4px; }
+  #inbox-list::-webkit-scrollbar-track { background: transparent; }
+  #inbox-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .inbox-item {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background .12s;
+    position: relative;
+    overflow: hidden;
+  }
+  .inbox-item:hover { background: var(--surface2); }
+  .inbox-item.active { background: var(--surface3); border-left: 3px solid var(--accent); }
+  .inbox-item.grouped { border-left: 3px solid var(--accent2); }
+  .inbox-item .sender {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .inbox-item .subject {
+    font-size: 12px;
+    color: var(--text2);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .inbox-item .time {
+    font-size: 10px;
+    color: var(--text3);
+    font-family: 'DM Mono', monospace;
+    margin-top: 4px;
+  }
+  .inbox-item .badge {
+    position: absolute;
+    top: 12px; right: 12px;
+    font-size: 9px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 10px;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+  }
+  .badge.needs-reply { background: rgba(251,191,36,.15); color: var(--amber); }
+  .badge.thread { background: rgba(167,139,250,.15); color: var(--accent2); }
+
+  /* ─── Main Panel ─── */
+  #main-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ─── Empty / Auth state ─── */
+  #empty-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    color: var(--text3);
+  }
+  #empty-state .icon { font-size: 48px; opacity: .4; }
+  #empty-state h2 { font-family: 'DM Serif Display', serif; font-size: 24px; color: var(--text2); }
+  #empty-state p { font-size: 14px; text-align: center; max-width: 320px; line-height: 1.6; }
+
+  /* ─── Email Viewer ─── */
+  #email-viewer {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Nav bar */
+  #email-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    background: var(--surface);
+  }
+  .nav-counter {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--text3);
+  }
+  .nav-btns { display: flex; gap: 8px; }
+  .nav-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text2);
+    padding: 6px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all .15s;
+    font-family: 'DM Sans', sans-serif;
+  }
+  .nav-btn:hover:not(:disabled) { background: var(--surface3); color: var(--text); }
+  .nav-btn:disabled { opacity: .3; cursor: default; }
+
+  /* Email content */
+  #email-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 28px 32px;
+  }
+  #email-content::-webkit-scrollbar { width: 4px; }
+  #email-content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .email-header-block {
+    margin-bottom: 24px;
+  }
+  .email-subject {
+    font-family: 'DM Serif Display', serif;
+    font-size: 26px;
+    line-height: 1.25;
+    color: var(--text);
+    margin-bottom: 10px;
+  }
+  .email-meta-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .email-meta-item {
+    font-size: 12px;
+    color: var(--text3);
+    font-family: 'DM Mono', monospace;
+  }
+  .email-meta-item span { color: var(--text2); }
+
+  /* Thread notice */
+  .thread-notice {
+    background: rgba(167,139,250,.08);
+    border: 1px solid rgba(167,139,250,.2);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13px;
+    color: var(--accent2);
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Summary card */
+  .summary-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    margin-bottom: 20px;
+  }
+  .summary-card .card-label {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text3);
+    margin-bottom: 10px;
+  }
+  .summary-text {
+    font-size: 14px;
+    color: var(--text2);
+    line-height: 1.65;
+  }
+
+  /* Reply required */
+  .reply-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 20px;
+  }
+  .reply-indicator.yes {
+    background: rgba(251,191,36,.12);
+    color: var(--amber);
+    border: 1px solid rgba(251,191,36,.25);
+  }
+  .reply-indicator.no {
+    background: rgba(52,211,153,.1);
+    color: var(--green);
+    border: 1px solid rgba(52,211,153,.2);
+  }
+
+  /* Original email body */
+  .email-body-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    margin-bottom: 20px;
+  }
+  .email-body-card .card-label {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text3);
+    margin-bottom: 12px;
+  }
+  .email-body-text {
+    font-size: 14px;
+    color: var(--text2);
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* Suggested reply */
+  .reply-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    margin-bottom: 24px;
+  }
+  .reply-card .card-label {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text3);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .regenerate-btn {
+    background: none;
+    border: none;
+    color: var(--accent);
+    font-size: 11px;
+    cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    padding: 0;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .regenerate-btn:hover { opacity: .7; }
+  #reply-textarea {
+    width: 100%;
+    min-height: 140px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    line-height: 1.65;
+    padding: 14px;
+    resize: vertical;
+    outline: none;
+    transition: border-color .15s;
+  }
+  #reply-textarea:focus { border-color: var(--accent); }
+
+  /* Action buttons */
+  #action-bar {
+    padding: 16px 24px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .action-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 22px;
+    border-radius: 10px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    border: none;
+    transition: all .15s;
+  }
+  .btn-send {
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn-send:hover { opacity: .85; }
+  .btn-file {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text2);
+  }
+  .btn-file:hover { background: var(--surface3); color: var(--text); }
+  .btn-skip {
+    background: none;
+    border: none;
+    color: var(--text3);
+    font-size: 13px;
+    margin-left: auto;
+    cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+  }
+  .btn-skip:hover { color: var(--text2); }
+
+  /* ─── Loading spinner ─── */
+  .spinner {
+    display: inline-block;
+    width: 16px; height: 16px;
+    border: 2px solid rgba(108,140,255,.3);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .6s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ─── Folder picker modal ─── */
+  #folder-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.6);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+  }
+  #folder-modal.open { display: flex; }
+  .folder-dialog {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    width: 360px;
+    max-height: 60vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 24px 60px rgba(0,0,0,.5);
+  }
+  .folder-dialog h3 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 18px;
+    margin-bottom: 16px;
+    color: var(--text);
+  }
+  .folder-list {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .folder-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    color: var(--text2);
+    transition: all .12s;
+  }
+  .folder-item:hover { background: var(--surface2); color: var(--text); }
+  .folder-icon { font-size: 16px; }
+  .folder-cancel {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    text-align: center;
+    font-size: 13px;
+    color: var(--text3);
+    cursor: pointer;
+  }
+  .folder-cancel:hover { color: var(--text2); }
+
+  /* ─── Toast ─── */
+  #toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 20px;
+    border-radius: 10px;
+    font-size: 13px;
+    z-index: 2000;
+    transition: transform .3s ease;
+    white-space: nowrap;
+    box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+
+  /* Pulse animation for loading states */
+  @keyframes pulse { 0%,100%{opacity:.4} 50%{opacity:1} }
+  .pulsing { animation: pulse 1.2s ease infinite; }
+
+  /* ─── Collapsed inbox ─── */
+  #inbox-panel.collapsed .inbox-item,
+  #inbox-panel.collapsed #inbox-header .title { display: none; }
+  #inbox-panel.collapsed #inbox-header { justify-content: center; }
+
+  /* ─── Setup guide ─── */
+  #setup-guide {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    max-width: 500px;
+    margin: 0 auto;
+  }
+  #setup-guide h3 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 20px;
+    margin-bottom: 6px;
+  }
+  #setup-guide p { font-size: 14px; color: var(--text2); line-height: 1.6; margin-bottom: 16px; }
+  .setup-field { margin-bottom: 14px; }
+  .setup-field label { display: block; font-size: 12px; color: var(--text3); margin-bottom: 6px; font-family: 'DM Mono', monospace; }
+  .setup-field input {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    outline: none;
+    transition: border-color .15s;
+  }
+  .setup-field input:focus { border-color: var(--accent); }
+  .setup-submit {
+    width: 100%;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    padding: 11px;
+    border-radius: 8px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: opacity .15s;
+    margin-top: 4px;
+  }
+  .setup-submit:hover { opacity: .85; }
+  .setup-note {
+    font-size: 12px;
+    color: var(--text3);
+    margin-top: 12px;
+    line-height: 1.6;
+    text-align: center;
+  }
+  .setup-note a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+
+<!-- Top bar -->
+<div id="topbar">
+  <div class="logo">Inbox<span>.</span>Triage</div>
+  <div id="topbar-right">
+    <button id="auth-btn" onclick="showSetup()">Connect Outlook</button>
+  </div>
+</div>
+
+<!-- Main layout -->
+<div id="app">
+
+  <!-- Inbox Panel -->
+  <div id="inbox-panel">
+    <div id="inbox-header">
+      <div class="title">Inbox</div>
+      <button id="toggle-inbox" onclick="toggleInbox()" title="Collapse">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+      </button>
+    </div>
+    <div id="inbox-list">
+      <div style="padding:20px;text-align:center;color:var(--text3);font-size:13px;">
+        Connect your account to load emails
+      </div>
+    </div>
+  </div>
+
+  <!-- Main panel -->
+  <div id="main-panel">
+
+    <!-- Empty / Auth state -->
+    <div id="empty-state">
+      <div class="icon">✉️</div>
+      <h2>Your smart inbox</h2>
+      <p>Connect your Microsoft 365 / Outlook account to start triaging emails one at a time.</p>
+      <button onclick="showSetup()" style="background:var(--accent);color:#fff;border:none;padding:10px 24px;border-radius:10px;font-size:14px;font-weight:500;cursor:pointer;">Connect Outlook →</button>
+    </div>
+
+    <!-- Email viewer (hidden until loaded) -->
+    <div id="email-viewer" style="display:none;">
+      <div id="email-nav">
+        <div class="nav-counter" id="email-counter">— / —</div>
+        <div class="nav-btns">
+          <button class="nav-btn" id="prev-btn" onclick="navigate(-1)" disabled>← Prev</button>
+          <button class="nav-btn" id="next-btn" onclick="navigate(1)" disabled>Next →</button>
+        </div>
+      </div>
+      <div id="email-content">
+        <!-- Populated dynamically -->
+      </div>
+      <div id="action-bar">
+        <button class="action-btn btn-send" onclick="sendReply()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          Send Reply
+        </button>
+        <button class="action-btn btn-file" onclick="openFolderPicker()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          File Email
+        </button>
+        <button class="btn-skip" onclick="navigate(1)">Skip →</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Folder picker modal -->
+<div id="folder-modal">
+  <div class="folder-dialog">
+    <h3>File to folder</h3>
+    <div class="folder-list" id="folder-list">
+      <!-- Populated dynamically -->
+    </div>
+    <div class="folder-cancel" onclick="closeFolderPicker()">Cancel</div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- Setup modal (shown in main area) -->
+<div id="setup-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:500;display:none;align-items:center;justify-content:center;">
+  <div id="setup-guide">
+    <h3>Connect your Outlook</h3>
+    <p>You'll need a free Azure App ID. <a href="#" onclick="showAzureGuide();return false;">See the 6-step setup guide →</a></p>
+    <div class="setup-field">
+      <label>AZURE APP (CLIENT) ID</label>
+      <input type="text" id="client-id-input" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+    </div>
+    <div class="setup-field">
+      <label>TENANT ID (or "common" for personal accounts)</label>
+      <input type="text" id="tenant-id-input" placeholder="common" value="common">
+    </div>
+    <button class="setup-submit" onclick="initAuth()">Sign in with Microsoft →</button>
+    <div class="setup-note">Your credentials never leave your browser. This app uses Microsoft's official OAuth.</div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────
+let state = {
+  clientId: '',
+  tenantId: 'common',
+  accessToken: null,
+  emails: [],        // processed/grouped email items
+  folders: [],
+  currentIndex: 0,
+  inboxCollapsed: false,
+  userName: '',
+  userInitials: '',
+};
+
+// ─────────────────────────────────────────────
+// SETUP / AUTH
+// ─────────────────────────────────────────────
+function showSetup() {
+  const m = document.getElementById('setup-modal');
+  m.style.display = 'flex';
+}
+
+function hideSetup() {
+  const m = document.getElementById('setup-modal');
+  m.style.display = 'none';
+}
+
+async function initAuth() {
+  const clientId = document.getElementById('client-id-input').value.trim();
+  const tenantId = document.getElementById('tenant-id-input').value.trim() || 'common';
+  if (!clientId) { toast('Please enter your Azure App (Client) ID'); return; }
+  state.clientId = clientId;
+  state.tenantId = tenantId;
+
+  // MSAL-style implicit flow (token in hash)
+  const redirectUri = encodeURIComponent(window.location.href.split('?')[0].split('#')[0]);
+  const scopes = encodeURIComponent('openid profile User.Read Mail.Read Mail.Send Mail.ReadWrite');
+  const nonce = Math.random().toString(36).slice(2);
+  const authUrl = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/authorize?client_id=${clientId}&response_type=token&redirect_uri=${redirectUri}&scope=${scopes}&response_mode=fragment&nonce=${nonce}&prompt=select_account`;
+
+  // Save config so we can restore after redirect
+  sessionStorage.setItem('inboxtriage_clientId', clientId);
+  sessionStorage.setItem('inboxtriage_tenantId', tenantId);
+
+  window.location.href = authUrl;
+}
+
+function parseTokenFromHash() {
+  const hash = window.location.hash.substring(1);
+  if (!hash) return null;
+  const params = {};
+  hash.split('&').forEach(p => { const [k,v] = p.split('='); params[k] = decodeURIComponent(v||''); });
+  if (params.access_token) {
+    // Clear hash from URL without reload
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    return params.access_token;
+  }
+  return null;
+}
+
+async function bootstrap() {
+  // Check for token in hash (post-redirect)
+  const token = parseTokenFromHash();
+  if (token) {
+    state.accessToken = token;
+    state.clientId = sessionStorage.getItem('inboxtriage_clientId') || '';
+    state.tenantId = sessionStorage.getItem('inboxtriage_tenantId') || 'common';
+    await onAuthenticated();
+    return;
+  }
+}
+
+async function onAuthenticated() {
+  hideSetup();
+  // Get user info
+  try {
+    const me = await graphGet('/me');
+    state.userName = me.displayName || me.userPrincipalName;
+    state.userInitials = (state.userName||'?').split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
+    document.getElementById('topbar-right').innerHTML = `
+      <div class="user-info" style="display:flex;align-items:center;gap:10px;">
+        <div style="font-size:13px;color:var(--text2);">${state.userName}</div>
+        <div id="user-avatar" style="width:30px;height:30px;border-radius:50%;background:var(--accent2);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;">${state.userInitials}</div>
+      </div>`;
+  } catch(e) {}
+
+  toast('Loading your inbox…');
+  await Promise.all([loadFolders(), loadInbox()]);
+}
+
+// ─────────────────────────────────────────────
+// GRAPH API
+// ─────────────────────────────────────────────
+async function graphGet(path, params='') {
+  const r = await fetch(`https://graph.microsoft.com/v1.0${path}?${params}`, {
+    headers: { Authorization: `Bearer ${state.accessToken}` }
+  });
+  if (!r.ok) throw new Error(`Graph error ${r.status}: ${await r.text()}`);
+  return r.json();
+}
+
+async function graphPost(path, body) {
+  const r = await fetch(`https://graph.microsoft.com/v1.0${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${state.accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error(`Graph error ${r.status}: ${await r.text()}`);
+  return r.json();
+}
+
+async function graphPatch(path, body) {
+  const r = await fetch(`https://graph.microsoft.com/v1.0${path}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${state.accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error(`Graph error ${r.status}: ${await r.text()}`);
+  return r.json();
+}
+
+async function graphDelete(path) {
+  const r = await fetch(`https://graph.microsoft.com/v1.0${path}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${state.accessToken}` }
+  });
+  return r.ok;
+}
+
+// ─────────────────────────────────────────────
+// LOAD FOLDERS
+// ─────────────────────────────────────────────
+async function loadFolders() {
+  try {
+    const data = await graphGet('/me/mailFolders', '$top=50&$orderby=displayName');
+    state.folders = (data.value || []).filter(f => f.displayName !== 'Inbox');
+  } catch(e) { console.error('Folders:', e); }
+}
+
+// ─────────────────────────────────────────────
+// LOAD INBOX & GROUP THREADS
+// ─────────────────────────────────────────────
+async function loadInbox() {
+  try {
+    // Load up to 50 inbox messages
+    const data = await graphGet('/me/mailFolders/inbox/messages',
+      '$top=50&$select=id,subject,from,toRecipients,receivedDateTime,bodyPreview,conversationId,isRead,body&$orderby=receivedDateTime desc');
+
+    const msgs = data.value || [];
+
+    // Group by conversationId
+    const convMap = {};
+    msgs.forEach(m => {
+      const cid = m.conversationId;
+      if (!convMap[cid]) convMap[cid] = [];
+      convMap[cid].push(m);
+    });
+
+    // Build email items (grouped threads shown as one)
+    const items = [];
+    const seen = new Set();
+    msgs.forEach(m => {
+      if (seen.has(m.conversationId)) return;
+      seen.add(m.conversationId);
+      const group = convMap[m.conversationId];
+      items.push({
+        id: m.id,
+        conversationId: m.conversationId,
+        subject: m.subject || '(no subject)',
+        from: m.from?.emailAddress?.name || m.from?.emailAddress?.address || 'Unknown',
+        fromEmail: m.from?.emailAddress?.address || '',
+        to: m.toRecipients?.map(r=>r.emailAddress?.address).join(', ') || '',
+        received: m.receivedDateTime,
+        preview: m.bodyPreview || '',
+        body: m.body?.content || m.bodyPreview || '',
+        bodyType: m.body?.contentType || 'text',
+        isRead: m.isRead,
+        grouped: group.length > 1,
+        groupCount: group.length,
+        allIds: group.map(x=>x.id),
+        summary: null,
+        needsReply: null,
+        suggestedReply: null,
+      });
+    });
+
+    state.emails = items;
+    state.currentIndex = 0;
+
+    renderInboxList();
+    showEmailViewer();
+    renderCurrentEmail();
+
+    // Kick off AI processing for current email immediately
+    processEmailAI(state.currentIndex);
+
+  } catch(e) {
+    console.error('Inbox:', e);
+    toast('Error loading inbox: ' + e.message);
+  }
+}
+
+// ─────────────────────────────────────────────
+// RENDER INBOX LIST
+// ─────────────────────────────────────────────
+function renderInboxList() {
+  const list = document.getElementById('inbox-list');
+  if (!state.emails.length) {
+    list.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text3);font-size:13px;">Inbox is empty 🎉</div>';
+    return;
+  }
+  list.innerHTML = state.emails.map((e, i) => `
+    <div class="inbox-item ${i===state.currentIndex?'active':''} ${e.grouped?'grouped':''}"
+         onclick="jumpTo(${i})">
+      <div class="sender">${esc(e.from)}</div>
+      <div class="subject">${esc(e.subject)}</div>
+      <div class="time">${formatDate(e.received)}</div>
+      ${e.needsReply ? '<span class="badge needs-reply">Reply</span>' : ''}
+      ${e.grouped ? `<span class="badge thread">${e.groupCount} msgs</span>` : ''}
+    </div>
+  `).join('');
+}
+
+// ─────────────────────────────────────────────
+// SHOW EMAIL VIEWER
+// ─────────────────────────────────────────────
+function showEmailViewer() {
+  document.getElementById('empty-state').style.display = 'none';
+  document.getElementById('email-viewer').style.display = 'flex';
+}
+
+// ─────────────────────────────────────────────
+// RENDER CURRENT EMAIL
+// ─────────────────────────────────────────────
+function renderCurrentEmail() {
+  const total = state.emails.length;
+  if (!total) return;
+  const i = state.currentIndex;
+  const e = state.emails[i];
+
+  document.getElementById('email-counter').textContent = `${i+1} / ${total}`;
+  document.getElementById('prev-btn').disabled = i === 0;
+  document.getElementById('next-btn').disabled = i === total - 1;
+
+  const content = document.getElementById('email-content');
+
+  // Strip HTML from body for display
+  const bodyText = stripHtml(e.body);
+
+  const summaryHtml = e.summary
+    ? `<div class="summary-card"><div class="card-label">Summary</div><div class="summary-text">${esc(e.summary)}</div></div>`
+    : `<div class="summary-card"><div class="card-label">Summary</div><div class="summary-text pulsing" style="color:var(--text3);">Analyzing email…</div></div>`;
+
+  const replyIndicatorHtml = e.needsReply !== null
+    ? `<div class="reply-indicator ${e.needsReply?'yes':'no'}">${e.needsReply?'⚡ Reply required':'✓ No reply needed'}</div>`
+    : `<div class="reply-indicator" style="background:rgba(255,255,255,.05);border:1px solid var(--border);"><span class="spinner"></span> <span style="color:var(--text3);font-size:12px;">Checking…</span></div>`;
+
+  const threadHtml = e.grouped
+    ? `<div class="thread-notice">🧵 ${e.groupCount} emails in this thread — one reply will cover the conversation</div>`
+    : '';
+
+  const replyHtml = `
+    <div class="reply-card">
+      <div class="card-label">
+        Suggested Reply
+        <button class="regenerate-btn" onclick="regenerateReply(${i})">↻ Regenerate</button>
+      </div>
+      <textarea id="reply-textarea" placeholder="${e.suggestedReply ? '' : 'Generating suggested reply…'}">${e.suggestedReply ? esc(e.suggestedReply) : ''}</textarea>
+    </div>`;
+
+  content.innerHTML = `
+    <div class="email-header-block">
+      <div class="email-subject">${esc(e.subject)}</div>
+      <div class="email-meta-row">
+        <div class="email-meta-item">From: <span>${esc(e.from)}</span></div>
+        <div class="email-meta-item">To: <span>${esc(e.to)}</span></div>
+        <div class="email-meta-item">${formatDate(e.received, true)}</div>
+      </div>
+    </div>
+    ${threadHtml}
+    ${summaryHtml}
+    ${replyIndicatorHtml}
+    <div class="email-body-card">
+      <div class="card-label">Original Message</div>
+      <div class="email-body-text">${esc(bodyText).slice(0, 2000)}${bodyText.length > 2000 ? '\n\n[truncated…]' : ''}</div>
+    </div>
+    ${replyHtml}
+  `;
+
+  // Sync inbox list highlight
+  renderInboxList();
+}
+
+// ─────────────────────────────────────────────
+// AI PROCESSING (Claude API)
+// ─────────────────────────────────────────────
+async function processEmailAI(index) {
+  const e = state.emails[index];
+  if (!e || (e.summary && e.suggestedReply !== null)) return;
+
+  try {
+    // Gather context: last 10 emails from other folders for tone/context
+    let contextEmails = '';
+    try {
+      const sentData = await graphGet('/me/mailFolders/sentitems/messages',
+        '$top=10&$select=subject,body,toRecipients&$orderby=sentDateTime desc');
+      if (sentData.value?.length) {
+        contextEmails = sentData.value.slice(0, 5).map(m =>
+          `Subject: ${m.subject}\nBody: ${stripHtml(m.body?.content||'').slice(0,300)}`
+        ).join('\n---\n');
+      }
+    } catch(ex) {}
+
+    const prompt = `You are an email assistant. Analyze this email and respond in JSON.
+
+EMAIL TO ANALYZE:
+From: ${e.from} <${e.fromEmail}>
+Subject: ${e.subject}
+${e.grouped ? `(This is part of a thread with ${e.groupCount} messages)` : ''}
+Body:
+${stripHtml(e.body).slice(0, 1500)}
+
+${contextEmails ? `\nCONTEXT (user's recent sent emails for tone matching):\n${contextEmails}` : ''}
+
+Respond with ONLY valid JSON (no markdown):
+{
+  "summary": "2-3 sentence plain-English summary of what this email is about and what it needs",
+  "needs_reply": true or false,
+  "suggested_reply": "A complete, professional reply email body. Match the tone of the user's past emails. If no reply needed, write an empty string."
+}`;
+
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+
+    const data = await res.json();
+    const text = data.content?.map(c=>c.text||'').join('') || '';
+    const clean = text.replace(/```json|```/g,'').trim();
+    const parsed = JSON.parse(clean);
+
+    state.emails[index].summary = parsed.summary || '';
+    state.emails[index].needsReply = !!parsed.needs_reply;
+    state.emails[index].suggestedReply = parsed.suggested_reply || '';
+
+    // Re-render if this is still the current email
+    if (state.currentIndex === index) renderCurrentEmail();
+
+    // Pre-process next email in background
+    if (index + 1 < state.emails.length && !state.emails[index+1].summary) {
+      setTimeout(() => processEmailAI(index + 1), 500);
+    }
+
+  } catch(err) {
+    console.error('AI processing failed:', err);
+    state.emails[index].summary = 'Could not generate summary.';
+    state.emails[index].needsReply = false;
+    state.emails[index].suggestedReply = '';
+    if (state.currentIndex === index) renderCurrentEmail();
+  }
+}
+
+async function regenerateReply(index) {
+  state.emails[index].summary = null;
+  state.emails[index].needsReply = null;
+  state.emails[index].suggestedReply = null;
+  renderCurrentEmail();
+  await processEmailAI(index);
+}
+
+// ─────────────────────────────────────────────
+// NAVIGATION
+// ─────────────────────────────────────────────
+function navigate(dir) {
+  const next = state.currentIndex + dir;
+  if (next < 0 || next >= state.emails.length) return;
+  state.currentIndex = next;
+  renderCurrentEmail();
+  if (!state.emails[next].summary) processEmailAI(next);
+}
+
+function jumpTo(index) {
+  state.currentIndex = index;
+  renderCurrentEmail();
+  if (!state.emails[index].summary) processEmailAI(index);
+}
+
+// ─────────────────────────────────────────────
+// SEND REPLY
+// ─────────────────────────────────────────────
+async function sendReply() {
+  const e = state.emails[state.currentIndex];
+  const replyText = document.getElementById('reply-textarea')?.value?.trim();
+  if (!replyText) { toast('Reply is empty — write something first'); return; }
+
+  const btn = document.querySelector('.btn-send');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Sending…';
+
+  try {
+    await graphPost(`/me/messages/${e.id}/reply`, {
+      message: { body: { contentType: 'Text', content: replyText } }
+    });
+    toast('✓ Reply sent!');
+    // Move to next
+    removeCurrentEmail();
+  } catch(err) {
+    toast('Error sending: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg> Send Reply';
+  }
+}
+
+// ─────────────────────────────────────────────
+// FOLDER PICKER & FILING
+// ─────────────────────────────────────────────
+function openFolderPicker() {
+  const list = document.getElementById('folder-list');
+  list.innerHTML = state.folders.map(f => `
+    <div class="folder-item" onclick="fileEmail('${f.id}','${esc(f.displayName)}')">
+      <span class="folder-icon">📁</span>
+      ${esc(f.displayName)}
+    </div>
+  `).join('') || '<div style="color:var(--text3);font-size:13px;padding:10px;">No folders found</div>';
+  document.getElementById('folder-modal').classList.add('open');
+}
+
+function closeFolderPicker() {
+  document.getElementById('folder-modal').classList.remove('open');
+}
+
+async function fileEmail(folderId, folderName) {
+  closeFolderPicker();
+  const e = state.emails[state.currentIndex];
+  try {
+    // Move all emails in the thread
+    await Promise.all(e.allIds.map(id =>
+      graphPatch(`/me/messages/${id}`, { parentFolderId: folderId })
+    ));
+    toast(`✓ Filed to "${folderName}"`);
+    removeCurrentEmail();
+  } catch(err) {
+    toast('Error filing: ' + err.message);
+  }
+}
+
+// ─────────────────────────────────────────────
+// REMOVE EMAIL FROM LIST AFTER ACTION
+// ─────────────────────────────────────────────
+function removeCurrentEmail() {
+  state.emails.splice(state.currentIndex, 1);
+  if (state.currentIndex >= state.emails.length) {
+    state.currentIndex = Math.max(0, state.emails.length - 1);
+  }
+  if (!state.emails.length) {
+    renderInboxList();
+    document.getElementById('email-content').innerHTML = `
+      <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:12px;color:var(--text3);">
+        <div style="font-size:40px;">🎉</div>
+        <div style="font-family:'DM Serif Display',serif;font-size:22px;color:var(--text2);">All done!</div>
+        <div style="font-size:14px;">Your inbox is clear.</div>
+      </div>`;
+    document.getElementById('email-counter').textContent = '0 / 0';
+  } else {
+    renderCurrentEmail();
+    if (!state.emails[state.currentIndex].summary) {
+      processEmailAI(state.currentIndex);
+    }
+  }
+}
+
+// ─────────────────────────────────────────────
+// TOGGLE INBOX PANEL
+// ─────────────────────────────────────────────
+function toggleInbox() {
+  state.inboxCollapsed = !state.inboxCollapsed;
+  const panel = document.getElementById('inbox-panel');
+  const btn = document.getElementById('toggle-inbox');
+  panel.classList.toggle('collapsed', state.inboxCollapsed);
+  btn.innerHTML = state.inboxCollapsed
+    ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>`
+    : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>`;
+}
+
+// ─────────────────────────────────────────────
+// AZURE SETUP GUIDE
+// ─────────────────────────────────────────────
+function showAzureGuide() {
+  const steps = `
+<div style="background:var(--surface3);border-radius:10px;padding:20px;margin:16px 0;font-size:13px;line-height:1.8;color:var(--text2);">
+<b style="color:var(--text);">6-Step Azure App Registration</b><br><br>
+1. Go to <a href="https://portal.azure.com" target="_blank" style="color:var(--accent);">portal.azure.com</a> and sign in<br>
+2. Search for <b>"App registrations"</b> → click <b>New registration</b><br>
+3. Name: <b>Inbox Triage</b> · Account type: <b>Accounts in any org + personal</b><br>
+4. Redirect URI: <b>Single-page application (SPA)</b> → paste this page's URL<br>
+5. Click <b>Register</b> → copy the <b>Application (client) ID</b><br>
+6. Go to <b>API permissions</b> → Add: Mail.Read, Mail.Send, Mail.ReadWrite, User.Read<br><br>
+<span style="color:var(--text3);">Paste the Client ID above. Tenant ID can stay as "common".</span>
+</div>`;
+  const guide = document.getElementById('setup-guide');
+  const existing = guide.querySelector('.azure-steps');
+  if (existing) { existing.remove(); return; }
+  const div = document.createElement('div');
+  div.className = 'azure-steps';
+  div.innerHTML = steps;
+  guide.insertBefore(div, guide.querySelector('.setup-field'));
+}
+
+// ─────────────────────────────────────────────
+// UTILITIES
+// ─────────────────────────────────────────────
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function stripHtml(html) {
+  if (!html) return '';
+  return html
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function formatDate(iso, long=false) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (long) return d.toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
+  const now = new Date();
+  const diff = now - d;
+  if (diff < 86400000) return d.toLocaleTimeString('en-US', {hour:'2-digit', minute:'2-digit'});
+  if (diff < 604800000) return d.toLocaleDateString('en-US', {weekday:'short'});
+  return d.toLocaleDateString('en-US', {month:'short', day:'numeric'});
+}
+
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+}
+
+// Close modal on backdrop click
+document.getElementById('folder-modal').addEventListener('click', e => {
+  if (e.target === document.getElementById('folder-modal')) closeFolderPicker();
+});
+document.getElementById('setup-modal').addEventListener('click', e => {
+  if (e.target === document.getElementById('setup-modal')) hideSetup();
+});
+
+// Boot
+bootstrap();
+</script>
+</body>
+</html>
